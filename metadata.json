@@ -1,0 +1,6 @@
+{
+  "name": "StudyQuest - Cozy Student Study & Course Manager",
+  "description": "An interactive, gamified student study planner featuring courses, credit hours, difficulty weighting, smart daily target calculations, focus timer, and RPG quest progression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

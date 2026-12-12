@@ -1,0 +1,499 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all paths not explicitly permitted
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isInstitutionalFacultyEmail() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.matches('.*@ist\\.edu\\.pk$');
+    }
+
+    function isTeacherAccount() {
+      return isSignedIn() && (
+        request.auth.token.role == 'faculty' ||
+        isInstitutionalFacultyEmail() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['teacher', 'faculty']
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidVerificationId(id) {
+      return id is string && id.size() >= 9 && id.size() <= 40 && id.matches('^SQ-VIVA-[A-Z0-9]+$');
+    }
+
+    function isValidExamCode(code) {
+      return code is string && code.size() == 7 && code.matches('^SQ-[A-Z0-9]{4}$');
+    }
+
+    // Validation Blueprint: UserStudyProfile
+    function isValidUserStudyProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'photoURL',
+          'xp',
+          'level',
+          'title',
+          'currentStreak',
+          'bestStreak',
+          'lastStudyDate',
+          'theme',
+          'courses',
+          'sessions',
+          'badges',
+          'calculatorSettings',
+          'completedScorecards',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'role',
+          'rollNumber',
+          'semester',
+          'facultyTitle',
+          'department',
+          'primaryCourseCode',
+          'xp',
+          'level',
+          'title',
+          'currentStreak',
+          'bestStreak',
+          'lastStudyDate',
+          'theme',
+          'courses',
+          'sessions',
+          'badges',
+          'calculatorSettings',
+          'completedScorecards',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        (!('role' in data) || (data.role is string && data.role in ['student', 'teacher', 'faculty', ''])) &&
+        (!('rollNumber' in data) || (data.rollNumber is string && data.rollNumber.size() <= 60)) &&
+        (!('semester' in data) || (data.semester is string && data.semester.size() <= 60)) &&
+        (!('facultyTitle' in data) || (data.facultyTitle is string && data.facultyTitle.size() <= 80)) &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 100)) &&
+        (!('primaryCourseCode' in data) || (data.primaryCourseCode is string && data.primaryCourseCode.size() <= 40)) &&
+        data.xp is number && data.xp >= 0 && data.xp <= 10000000 &&
+        data.level is number && data.level >= 1 && data.level <= 100 &&
+        data.title is string && data.title.size() <= 80 &&
+        data.currentStreak is number && data.currentStreak >= 0 && data.currentStreak <= 10000 &&
+        data.bestStreak is number && data.bestStreak >= 0 && data.bestStreak <= 10000 &&
+        data.lastStudyDate is string && data.lastStudyDate.size() <= 20 &&
+        data.theme in ['light', 'dark'] &&
+        data.courses is list && data.courses.size() <= 50 && (data.courses.size() == 0 || data.courses[0] is map) &&
+        data.sessions is list && data.sessions.size() <= 250 && (data.sessions.size() == 0 || data.sessions[0] is map) &&
+        data.badges is list && data.badges.size() <= 30 && (data.badges.size() == 0 || data.badges[0] is map) &&
+        data.calculatorSettings is map &&
+        data.calculatorSettings.keys().hasAll([
+          'studyHoursPerCredit',
+          'studyDaysPerWeek',
+          'difficultyScaling',
+          'minMinutesPerSession'
+        ]) &&
+        data.calculatorSettings.keys().hasOnly([
+          'studyHoursPerCredit',
+          'studyDaysPerWeek',
+          'difficultyScaling',
+          'minMinutesPerSession'
+        ]) &&
+        data.completedScorecards is list && data.completedScorecards.size() <= 50 && (data.completedScorecards.size() == 0 || data.completedScorecards[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: VerifiedScorecard (non-sensitive public verification record)
+    function isValidVerifiedScorecard(data, verId) {
+      return data.keys().hasAll([
+          'verificationId',
+          'courseName',
+          'courseCode',
+          'trueComprehensionScore',
+          'deepUnderstandingPct',
+          'surfaceMemorizationPct',
+          'verdict',
+          'passedMastery',
+          'issuedAt',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'verificationId',
+          'courseName',
+          'courseCode',
+          'trueComprehensionScore',
+          'deepUnderstandingPct',
+          'surfaceMemorizationPct',
+          'verdict',
+          'passedMastery',
+          'issuedAt',
+          'createdAt'
+        ]) &&
+        data.verificationId == verId &&
+        isValidVerificationId(data.verificationId) &&
+        data.courseName is string && data.courseName.size() > 0 && data.courseName.size() <= 160 &&
+        data.courseCode is string && data.courseCode.size() <= 40 &&
+        data.trueComprehensionScore is number && data.trueComprehensionScore >= 0 && data.trueComprehensionScore <= 100 &&
+        data.deepUnderstandingPct is number && data.deepUnderstandingPct >= 0 && data.deepUnderstandingPct <= 100 &&
+        data.surfaceMemorizationPct is number && data.surfaceMemorizationPct >= 0 && data.surfaceMemorizationPct <= 100 &&
+        data.deepUnderstandingPct + data.surfaceMemorizationPct == 100 &&
+        data.verdict is string && data.verdict.size() > 0 && data.verdict.size() <= 80 &&
+        data.passedMastery is bool &&
+        data.issuedAt is string && data.issuedAt.size() > 0 && data.issuedAt.size() <= 40 &&
+        data.createdAt == request.time;
+    }
+
+    // Validation Blueprint: ClassVivaExam
+    function isValidClassVivaExam(data, code) {
+      return data.keys().hasAll([
+          'examCode',
+          'teacherUid',
+          'teacherName',
+          'facultyTitle',
+          'department',
+          'courseCode',
+          'title',
+          'materialName',
+          'materialText',
+          'questionCount',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'examCode',
+          'teacherUid',
+          'teacherName',
+          'facultyTitle',
+          'department',
+          'courseCode',
+          'title',
+          'materialName',
+          'materialText',
+          'fileDataBase64',
+          'mimeType',
+          'questionCount',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.examCode == code &&
+        isValidExamCode(data.examCode) &&
+        isValidId(data.teacherUid) &&
+        data.teacherName is string && data.teacherName.size() > 0 && data.teacherName.size() <= 120 &&
+        data.facultyTitle is string && data.facultyTitle.size() <= 80 &&
+        data.department is string && data.department.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() > 0 && data.courseCode.size() <= 40 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
+        data.materialName is string && data.materialName.size() <= 160 &&
+        data.materialText is string && data.materialText.size() > 0 && data.materialText.size() <= 25000 &&
+        (!('fileDataBase64' in data) || (data.fileDataBase64 is string && data.fileDataBase64.size() <= 900000)) &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 100)) &&
+        data.questionCount in [3, 4, 5] &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CourseMaterial
+    function isValidCourseMaterial(data, matId) {
+      return data.keys().hasAll([
+          'materialId',
+          'teacherUid',
+          'teacherName',
+          'courseCode',
+          'title',
+          'description',
+          'materialName',
+          'materialText',
+          'slideCount',
+          'isPublished',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'materialId',
+          'teacherUid',
+          'teacherName',
+          'courseCode',
+          'title',
+          'description',
+          'materialName',
+          'materialText',
+          'fileDataBase64',
+          'mimeType',
+          'slideCount',
+          'isPublished',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.materialId == matId &&
+        isValidId(data.materialId) &&
+        isValidId(data.teacherUid) &&
+        data.teacherName is string && data.teacherName.size() > 0 && data.teacherName.size() <= 120 &&
+        data.courseCode is string && data.courseCode.size() > 0 && data.courseCode.size() <= 40 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.materialName is string && data.materialName.size() > 0 && data.materialName.size() <= 160 &&
+        data.materialText is string && data.materialText.size() > 0 && data.materialText.size() <= 25000 &&
+        (!('fileDataBase64' in data) || (data.fileDataBase64 is string && data.fileDataBase64.size() <= 900000)) &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 100)) &&
+        data.slideCount is number && data.slideCount >= 1 && data.slideCount <= 500 &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ClassVivaAttempt
+    function isValidClassVivaAttempt(data, code, attId) {
+      return data.keys().hasAll([
+          'attemptId',
+          'examCode',
+          'studentUid',
+          'studentName',
+          'rollNumber',
+          'trueComprehensionScore',
+          'deepUnderstandingPct',
+          'surfaceMemorizationPct',
+          'bluffCount',
+          'escalated',
+          'topBlindspot',
+          'conceptBlindspots',
+          'verdict',
+          'passedMastery',
+          'verificationId',
+          'submittedAt',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'attemptId',
+          'examCode',
+          'studentUid',
+          'studentName',
+          'rollNumber',
+          'trueComprehensionScore',
+          'deepUnderstandingPct',
+          'surfaceMemorizationPct',
+          'bluffCount',
+          'escalated',
+          'topBlindspot',
+          'conceptBlindspots',
+          'verdict',
+          'passedMastery',
+          'verificationId',
+          'submittedAt',
+          'createdAt'
+        ]) &&
+        data.attemptId == attId &&
+        isValidId(data.attemptId) &&
+        data.examCode == code &&
+        isValidExamCode(data.examCode) &&
+        isValidId(data.studentUid) &&
+        data.studentName is string && data.studentName.size() > 0 && data.studentName.size() <= 120 &&
+        data.rollNumber is string && data.rollNumber.size() <= 60 &&
+        data.trueComprehensionScore is number && data.trueComprehensionScore >= 0 && data.trueComprehensionScore <= 100 &&
+        data.deepUnderstandingPct is number && data.deepUnderstandingPct >= 0 && data.deepUnderstandingPct <= 100 &&
+        data.surfaceMemorizationPct is number && data.surfaceMemorizationPct >= 0 && data.surfaceMemorizationPct <= 100 &&
+        data.deepUnderstandingPct + data.surfaceMemorizationPct == 100 &&
+        data.bluffCount is number && data.bluffCount >= 0 && data.bluffCount <= 10 &&
+        data.escalated is bool &&
+        data.topBlindspot is string && data.topBlindspot.size() <= 200 &&
+        data.conceptBlindspots is list && data.conceptBlindspots.size() <= 10 && (data.conceptBlindspots.size() == 0 || data.conceptBlindspots[0] is string) &&
+        data.verdict is string && data.verdict.size() > 0 && data.verdict.size() <= 80 &&
+        data.passedMastery is bool &&
+        isValidVerificationId(data.verificationId) &&
+        data.submittedAt is string && data.submittedAt.size() > 0 && data.submittedAt.size() <= 40 &&
+        data.createdAt == request.time;
+    }
+
+    // Owner-only private study profile & progress
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isVerifiedUser() &&
+        isValidUserStudyProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isOwner(uid) &&
+        isVerifiedUser() &&
+        isValidUserStudyProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'role',
+          'rollNumber',
+          'semester',
+          'facultyTitle',
+          'department',
+          'primaryCourseCode',
+          'xp',
+          'level',
+          'title',
+          'currentStreak',
+          'bestStreak',
+          'lastStudyDate',
+          'theme',
+          'courses',
+          'sessions',
+          'badges',
+          'calculatorSettings',
+          'completedScorecards',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isOwner(uid) && isVerifiedUser();
+    }
+
+    // Public read-only verification certificates (get by exact verificationId only; immutable)
+    match /verified_scorecards/{verificationId} {
+      allow get: if isValidVerificationId(verificationId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidVerificationId(verificationId) &&
+        isValidVerifiedScorecard(incoming(), verificationId);
+      allow update, delete: if false;
+    }
+
+    // Faculty Course Materials & Lecture Slides Vault
+    match /course_materials/{materialId} {
+      allow get: if isValidId(materialId) &&
+        (existing().isPublished == true || (isSignedIn() && existing().teacherUid == request.auth.uid));
+      allow list: if existing().isPublished == true ||
+        (isSignedIn() && existing().teacherUid == request.auth.uid);
+      allow create: if isValidId(materialId) &&
+        isVerifiedUser() &&
+        isValidCourseMaterial(incoming(), materialId) &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTeacherAccount();
+      allow update: if isValidId(materialId) &&
+        isVerifiedUser() &&
+        isValidCourseMaterial(incoming(), materialId) &&
+        existing().teacherUid == request.auth.uid &&
+        incoming().materialId == existing().materialId &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'courseCode',
+          'title',
+          'description',
+          'materialName',
+          'materialText',
+          'fileDataBase64',
+          'mimeType',
+          'slideCount',
+          'isPublished',
+          'updatedAt'
+        ]) &&
+        isTeacherAccount();
+      allow delete: if isValidId(materialId) &&
+        isVerifiedUser() &&
+        existing().teacherUid == request.auth.uid &&
+        isTeacherAccount();
+    }
+
+    // Teacher Class Viva Exams & Student Attempts
+    match /class_exams/{examCode} {
+      allow get: if isValidExamCode(examCode);
+      allow list: if isSignedIn() && existing().teacherUid == request.auth.uid;
+      allow create: if isValidExamCode(examCode) &&
+        isVerifiedUser() &&
+        isValidClassVivaExam(incoming(), examCode) &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidExamCode(examCode) &&
+        isVerifiedUser() &&
+        isValidClassVivaExam(incoming(), examCode) &&
+        existing().teacherUid == request.auth.uid &&
+        incoming().examCode == existing().examCode &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'courseCode',
+          'materialName',
+          'materialText',
+          'fileDataBase64',
+          'mimeType',
+          'questionCount',
+          'isActive',
+          'updatedAt'
+        ]);
+      allow delete: if isValidExamCode(examCode) &&
+        isVerifiedUser() &&
+        existing().teacherUid == request.auth.uid;
+
+      match /attempts/{attemptId} {
+        allow get: if isValidExamCode(examCode) &&
+          isValidId(attemptId) &&
+          isSignedIn() &&
+          (existing().studentUid == request.auth.uid ||
+            get(/databases/$(database)/documents/class_exams/$(examCode)).data.teacherUid == request.auth.uid);
+        allow list: if isValidExamCode(examCode) &&
+          isSignedIn() &&
+          (existing().studentUid == request.auth.uid ||
+            get(/databases/$(database)/documents/class_exams/$(examCode)).data.teacherUid == request.auth.uid);
+        allow create: if isValidExamCode(examCode) &&
+          isValidId(attemptId) &&
+          isVerifiedUser() &&
+          isValidClassVivaAttempt(incoming(), examCode, attemptId) &&
+          incoming().studentUid == request.auth.uid &&
+          exists(/databases/$(database)/documents/class_exams/$(examCode));
+        allow update, delete: if false;
+      }
+    }
+
+    // Institutional Enrolled Student Roster (faculty read/write; authenticated read for roster lookup)
+    match /enrolled_students/{studentId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isVerifiedUser() && isTeacherAccount();
+    }
+  }
+}

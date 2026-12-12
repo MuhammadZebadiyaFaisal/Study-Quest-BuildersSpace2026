@@ -1,0 +1,531 @@
+{
+  "entities": {
+    "UserStudyProfile": {
+      "title": "UserStudyProfile",
+      "description": "Authenticated user's StudyQuest profile, academic role (student or teacher), courses, study sessions, RPG progress, badges, calculator settings, and completed oral viva scorecards.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google profile.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google profile avatar URL or empty string.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher", ""],
+          "description": "Selected StudyQuest academic portal role."
+        },
+        "rollNumber": {
+          "type": "string",
+          "description": "Student registration or roll number.",
+          "maxLength": 60
+        },
+        "semester": {
+          "type": "string",
+          "description": "Student academic semester label.",
+          "maxLength": 60
+        },
+        "facultyTitle": {
+          "type": "string",
+          "description": "Teacher or TA academic title.",
+          "maxLength": 80
+        },
+        "department": {
+          "type": "string",
+          "description": "Teacher or TA academic department.",
+          "maxLength": 100
+        },
+        "primaryCourseCode": {
+          "type": "string",
+          "description": "Teacher or TA primary course code.",
+          "maxLength": 40
+        },
+        "xp": {
+          "type": "number",
+          "description": "Total earned Scholar XP."
+        },
+        "level": {
+          "type": "number",
+          "description": "Current RPG Scholar level."
+        },
+        "title": {
+          "type": "string",
+          "description": "Current RPG Scholar rank title.",
+          "maxLength": 80
+        },
+        "currentStreak": {
+          "type": "number",
+          "description": "Current consecutive study days streak."
+        },
+        "bestStreak": {
+          "type": "number",
+          "description": "Highest historical study days streak."
+        },
+        "lastStudyDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD date string of most recent study activity.",
+          "maxLength": 20
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "UI theme preference."
+        },
+        "courses": {
+          "type": "array",
+          "description": "Enrolled courses list (max 50)."
+        },
+        "sessions": {
+          "type": "array",
+          "description": "Logged study sessions list (max 250)."
+        },
+        "badges": {
+          "type": "array",
+          "description": "StudyQuest badges and unlock status (max 30)."
+        },
+        "calculatorSettings": {
+          "type": "object",
+          "description": "Smart study target calculator configuration."
+        },
+        "completedScorecards": {
+          "type": "array",
+          "description": "Completed Forensic Competency Scorecards history (max 50)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "xp",
+        "level",
+        "title",
+        "currentStreak",
+        "bestStreak",
+        "lastStudyDate",
+        "theme",
+        "courses",
+        "sessions",
+        "badges",
+        "calculatorSettings",
+        "completedScorecards",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VerifiedScorecard": {
+      "title": "VerifiedScorecard",
+      "description": "Publicly verifiable, non-sensitive Oral Viva competency certificate without private user PII.",
+      "type": "object",
+      "properties": {
+        "verificationId": {
+          "type": "string",
+          "description": "Unique verification certificate ID (e.g. SQ-VIVA-XXXX).",
+          "maxLength": 40,
+          "pattern": "^SQ-VIVA-[A-Z0-9]+$"
+        },
+        "courseName": {
+          "type": "string",
+          "description": "Name of the defended course.",
+          "maxLength": 160
+        },
+        "courseCode": {
+          "type": "string",
+          "description": "Course code of the defended course.",
+          "maxLength": 40
+        },
+        "trueComprehensionScore": {
+          "type": "number",
+          "description": "Final forensic comprehension score (0-100)."
+        },
+        "deepUnderstandingPct": {
+          "type": "number",
+          "description": "Percentage attributed to deep understanding (0-100)."
+        },
+        "surfaceMemorizationPct": {
+          "type": "number",
+          "description": "Percentage attributed to surface memorization (0-100)."
+        },
+        "verdict": {
+          "type": "string",
+          "description": "Board verdict string.",
+          "maxLength": 80
+        },
+        "passedMastery": {
+          "type": "boolean",
+          "description": "Whether the 70%+ mastery threshold was passed."
+        },
+        "issuedAt": {
+          "type": "string",
+          "description": "ISO date-time string when the viva scorecard was issued.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the public verification record was created."
+        }
+      },
+      "required": [
+        "verificationId",
+        "courseName",
+        "courseCode",
+        "trueComprehensionScore",
+        "deepUnderstandingPct",
+        "surfaceMemorizationPct",
+        "verdict",
+        "passedMastery",
+        "issuedAt",
+        "createdAt"
+      ]
+    },
+    "ClassVivaExam": {
+      "title": "ClassVivaExam",
+      "description": "Faculty-created Oral Viva exam identified by a 6-character Class Viva Code (SQ-XXXX).",
+      "type": "object",
+      "properties": {
+        "examCode": {
+          "type": "string",
+          "description": "Unique Class Viva Code (e.g. SQ-8492).",
+          "maxLength": 12,
+          "pattern": "^SQ-[A-Z0-9]{4}$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the faculty/TA creator.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Faculty or TA display name.",
+          "maxLength": 120
+        },
+        "facultyTitle": {
+          "type": "string",
+          "description": "Faculty or TA academic title.",
+          "maxLength": 80
+        },
+        "department": {
+          "type": "string",
+          "description": "Academic department.",
+          "maxLength": 100
+        },
+        "courseCode": {
+          "type": "string",
+          "description": "Course code (e.g. CS-301).",
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the Oral Viva exam.",
+          "maxLength": 160
+        },
+        "materialName": {
+          "type": "string",
+          "description": "Filename or source label for the exam artifact.",
+          "maxLength": 160
+        },
+        "materialText": {
+          "type": "string",
+          "description": "Extracted or pasted problem statement / lab content.",
+          "maxLength": 25000
+        },
+        "fileDataBase64": {
+          "type": "string",
+          "description": "Optional base64 payload of an attached PDF or image exam artifact.",
+          "maxLength": 900000
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Optional MIME type of the attached exam artifact.",
+          "maxLength": 100
+        },
+        "questionCount": {
+          "type": "number",
+          "description": "Number of adversarial viva questions (3, 4, or 5)."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the exam code is actively accepting student attempts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when exam was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when exam was last updated."
+        }
+      },
+      "required": [
+        "examCode",
+        "teacherUid",
+        "teacherName",
+        "facultyTitle",
+        "department",
+        "courseCode",
+        "title",
+        "materialName",
+        "materialText",
+        "questionCount",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourseMaterial": {
+      "title": "CourseMaterial",
+      "description": "Faculty-published course lecture slides, lab PDFs, and study notes accessible to enrolled students.",
+      "type": "object",
+      "properties": {
+        "materialId": {
+          "type": "string",
+          "description": "Unique material document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the publishing faculty/TA.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "description": "Faculty or TA display name.",
+          "maxLength": 120
+        },
+        "courseCode": {
+          "type": "string",
+          "description": "Course code (e.g., CS 301).",
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "description": "Lecture deck or note title.",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "description": "Concise summary of the lecture deck or notes.",
+          "maxLength": 500
+        },
+        "materialName": {
+          "type": "string",
+          "description": "Original filename of the published material.",
+          "maxLength": 160
+        },
+        "materialText": {
+          "type": "string",
+          "description": "Text content or slide summary for Oral Viva defense.",
+          "maxLength": 25000
+        },
+        "fileDataBase64": {
+          "type": "string",
+          "description": "Optional base64 file content (PDF or image) up to ~900KB.",
+          "maxLength": 900000
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Optional MIME type of uploaded file.",
+          "maxLength": 100
+        },
+        "slideCount": {
+          "type": "number",
+          "description": "Approximate slide or page count."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the lecture deck is published for students."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when material was published."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when material was last updated."
+        }
+      },
+      "required": [
+        "materialId",
+        "teacherUid",
+        "teacherName",
+        "courseCode",
+        "title",
+        "description",
+        "materialName",
+        "materialText",
+        "slideCount",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClassVivaAttempt": {
+      "title": "ClassVivaAttempt",
+      "description": "Completed student Oral Viva attempt synced to a teacher's Class Integrity Radar.",
+      "type": "object",
+      "properties": {
+        "attemptId": {
+          "type": "string",
+          "description": "Unique attempt ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examCode": {
+          "type": "string",
+          "description": "Parent Class Viva Code (SQ-XXXX).",
+          "maxLength": 12,
+          "pattern": "^SQ-[A-Z0-9]{4}$"
+        },
+        "studentUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitting student.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Submitting student name.",
+          "maxLength": 120
+        },
+        "rollNumber": {
+          "type": "string",
+          "description": "Student roll or registration number.",
+          "maxLength": 60
+        },
+        "trueComprehensionScore": {
+          "type": "number",
+          "description": "Final forensic comprehension score (0-100)."
+        },
+        "deepUnderstandingPct": {
+          "type": "number",
+          "description": "Percentage attributed to deep understanding (0-100)."
+        },
+        "surfaceMemorizationPct": {
+          "type": "number",
+          "description": "Percentage attributed to surface memorization (0-100)."
+        },
+        "bluffCount": {
+          "type": "number",
+          "description": "Count of bluff alerts detected during the oral defense."
+        },
+        "escalated": {
+          "type": "boolean",
+          "description": "True when score < 70 or any bluff alert occurred."
+        },
+        "topBlindspot": {
+          "type": "string",
+          "description": "Primary failed concept label.",
+          "maxLength": 200
+        },
+        "conceptBlindspots": {
+          "type": "array",
+          "description": "List of failed concept titles (max 10)."
+        },
+        "verdict": {
+          "type": "string",
+          "description": "Board verdict string.",
+          "maxLength": 80
+        },
+        "passedMastery": {
+          "type": "boolean",
+          "description": "Whether mastery threshold was passed."
+        },
+        "verificationId": {
+          "type": "string",
+          "description": "Issued SQ-VIVA certificate ID.",
+          "maxLength": 40,
+          "pattern": "^SQ-VIVA-[A-Z0-9]+$"
+        },
+        "submittedAt": {
+          "type": "string",
+          "description": "ISO date-time string when submitted.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when attempt was recorded."
+        }
+      },
+      "required": [
+        "attemptId",
+        "examCode",
+        "studentUid",
+        "studentName",
+        "rollNumber",
+        "trueComprehensionScore",
+        "deepUnderstandingPct",
+        "surfaceMemorizationPct",
+        "bluffCount",
+        "escalated",
+        "topBlindspot",
+        "conceptBlindspots",
+        "verdict",
+        "passedMastery",
+        "verificationId",
+        "submittedAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": {
+        "$ref": "#/entities/UserStudyProfile"
+      },
+      "description": "Owner-only user study data, role onboarding profile, XP, levels, courses, sessions, badges, and oral viva history."
+    },
+    "/verified_scorecards/{verificationId}": {
+      "schema": {
+        "$ref": "#/entities/VerifiedScorecard"
+      },
+      "description": "Read-only public verification certificates containing only non-sensitive score and course metadata."
+    },
+    "/class_exams/{examCode}": {
+      "schema": {
+        "$ref": "#/entities/ClassVivaExam"
+      },
+      "description": "Teacher-owned Class Viva exam prompts lookupable by exact 6-character Class Viva Code."
+    },
+    "/class_exams/{examCode}/attempts/{attemptId}": {
+      "schema": {
+        "$ref": "#/entities/ClassVivaAttempt"
+      },
+      "description": "Immutable student Oral Viva attempt summaries under a Class Viva exam, readable by the exam's teacher and the submitting student."
+    },
+    "/course_materials/{materialId}": {
+      "schema": {
+        "$ref": "#/entities/CourseMaterial"
+      },
+      "description": "Faculty-published lecture slides and notes readable when published and editable only by the owning faculty account."
+    }
+  }
+}

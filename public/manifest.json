@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "StudyQuest",
+  "short_name": "StudyQuest",
+  "description": "Cozy student study planner, credit workload calculator, RPG quest progression, and AI Oral Viva examiner.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#C2410C",
+  "background_color": "#FAF6F0",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
