@@ -1,6 +1,6 @@
 # StudyQuest — Enterprise AI Oral Defense & Academic Integrity Platform
 
-> **Built for GDGoC Build a Space 2026 (Sponsored by S&P Global)**  
+> **Built for GDGoC BuilderSpace 2026 (Sponsored by S&P Global)**  
 > Verifying genuine human comprehension in the era of generative AI through lecture-grounded multimodal oral vivas, client-side ML forensics, and Zero-Trust institutional governance.
 
 ---
@@ -135,4 +135,4 @@ Study-Quest-BuildersSpace2026/
 
 **Muhammad Zebadiya Faisal**  
 BS Computer Science — Institute of Space Technology (IST), Islamabad  
-*Built for GDGoC Build a Space 2026 • S&P Global Track*
+*Built for GDGoC BuilderSpace 2026 • S&P Global Track*
