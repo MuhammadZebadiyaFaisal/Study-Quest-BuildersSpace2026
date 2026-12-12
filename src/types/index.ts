@@ -134,6 +134,8 @@ export type PublicVerificationRecord = CompletedVivaRecord;
 
 export type UserRole = 'student' | 'teacher';
 
+export type SubscriptionTier = 'standard' | 'pro';
+
 export interface SecurityAuditEvent {
   id: string;
   type:

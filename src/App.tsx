@@ -49,6 +49,8 @@ const MainContent: React.FC = () => {
     userRole,
     itAuditSession,
     endITAuditMode,
+    subscriptionTier,
+    setSubscriptionTier,
   } = useApp();
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -131,6 +133,8 @@ const MainContent: React.FC = () => {
         isSidebarExpanded={isSidebarExpanded}
         onToggleSidebar={handleToggleSidebar}
         isMobileSidebarOpen={isMobileSidebarOpen}
+        subscriptionTier={subscriptionTier}
+        onChangeSubscriptionTier={setSubscriptionTier}
       />
 
       {/* Left Collapsible Sidebar + Main Content Area */}
@@ -163,16 +167,16 @@ const MainContent: React.FC = () => {
             )}
 
             {userRole === 'teacher' ? (
-              <TeacherPortalView />
+              <TeacherPortalView subscriptionTier={subscriptionTier} />
             ) : (
               <>
-                {activeTab === 'dashboard' && <DashboardView />}
-                {activeTab === 'courses' && <CoursesView />}
+                {activeTab === 'dashboard' && <DashboardView subscriptionTier={subscriptionTier} />}
+                {activeTab === 'courses' && <CoursesView subscriptionTier={subscriptionTier} />}
                 {activeTab === 'timer' && <StudyTimerView />}
                 {activeTab === 'logs' && <DailyLogView />}
                 {activeTab === 'quests' && <RpgQuestsView />}
                 <div className={activeTab === 'viva' ? 'block' : 'hidden'}>
-                  <OralVivaView />
+                  <OralVivaView subscriptionTier={subscriptionTier} />
                 </div>
               </>
             )}

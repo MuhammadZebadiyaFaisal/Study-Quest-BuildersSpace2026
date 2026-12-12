@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { ThemeStyleSwitcher } from './ThemeStyleSwitcher';
+import { SubscriptionTier } from '../types';
 import {
   GraduationCap,
   Sun,
@@ -14,18 +15,23 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Crown,
 } from 'lucide-react';
 
 interface NavbarProps {
   isSidebarExpanded: boolean;
   onToggleSidebar: () => void;
   isMobileSidebarOpen: boolean;
+  subscriptionTier?: SubscriptionTier;
+  onChangeSubscriptionTier?: (tier: SubscriptionTier) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   isSidebarExpanded,
   onToggleSidebar,
   isMobileSidebarOpen,
+  subscriptionTier: propTier,
+  onChangeSubscriptionTier,
 }) => {
   const {
     setActiveTab,
@@ -45,7 +51,18 @@ export const Navbar: React.FC<NavbarProps> = ({
     stopwatchElapsedSeconds,
     activeTimerCourse,
     userRole,
+    subscriptionTier: contextTier,
+    setSubscriptionTier: contextSetTier,
   } = useApp();
+
+  const activeTier = propTier ?? contextTier;
+  const handleTierChange = (tier: SubscriptionTier) => {
+    if (onChangeSubscriptionTier) {
+      onChangeSubscriptionTier(tier);
+    } else {
+      contextSetTier(tier);
+    }
+  };
 
   const liveTimerSeconds =
     pomodoroIsRunning && (timerMode === 'pomodoro' || !stopwatchIsRunning)
@@ -139,8 +156,50 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             )}
 
+            {/* SaaS Tier Segmented Toggle: Standard vs PRO (Judge Demo) */}
+            <div
+              role="group"
+              aria-label="Subscription tier toggle"
+              title={
+                activeTier === 'pro'
+                  ? 'StudyQuest PRO (Judge Demo) active: ML engines, unlimited syllabus decks, and CSV compliance exports unlocked'
+                  : 'Standard tier active: PRO features show upgrade lock tooltips'
+              }
+              className="hidden sm:inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--sq-subtle)] border border-[var(--sq-border)] text-[11px] shrink-0"
+            >
+              <span className="hidden xl:inline text-[10px] font-semibold text-[var(--sq-text-muted)] pl-1.5 pr-1 whitespace-nowrap">
+                Tier:
+              </span>
+              <button
+                type="button"
+                onClick={() => handleTierChange('standard')}
+                aria-pressed={activeTier === 'standard'}
+                className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTier === 'standard'
+                    ? 'bg-[var(--sq-surface)] text-[var(--sq-text)] border border-[var(--sq-border-strong)] shadow-xs'
+                    : 'text-[var(--sq-text-muted)] hover:text-[var(--sq-text)]'
+                }`}
+              >
+                Standard
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTierChange('pro')}
+                aria-pressed={activeTier === 'pro'}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTier === 'pro'
+                    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/45 shadow-xs'
+                    : 'text-[var(--sq-text-muted)] hover:text-amber-700 dark:hover:text-amber-300'
+                }`}
+              >
+                <Crown className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="hidden lg:inline">PRO (Judge Demo)</span>
+                <span className="lg:hidden">PRO</span>
+              </button>
+            </div>
+
             {/* Theme Style Switcher (UMS Academic vs Warm Studio) */}
-            <div className="hidden sm:block">
+            <div className="hidden md:block">
               <ThemeStyleSwitcher compact />
             </div>
 

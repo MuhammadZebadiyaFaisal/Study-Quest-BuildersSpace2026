@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { VivaMaterial, VivaTurn, VivaScorecard } from '../types';
+import { SubscriptionTier, VivaMaterial, VivaTurn, VivaScorecard } from '../types';
+import { computeSemanticGroundingScore } from '../utils/mlEngines';
 import {
   generateFailsafeClarification,
   generateFailsafeEvaluate,
@@ -62,6 +63,7 @@ import {
   KeyRound,
   ArrowRight,
   UserCheck,
+  Lock,
 } from 'lucide-react';
 
 const SAMPLE_CS301_CODE = `#include <iostream>
@@ -165,7 +167,11 @@ function splitTextIntoSpeechChunks(rawText: string): string[] {
   return chunks;
 }
 
-export const OralVivaView: React.FC = () => {
+interface OralVivaViewProps {
+  subscriptionTier?: SubscriptionTier;
+}
+
+export const OralVivaView: React.FC<OralVivaViewProps> = ({ subscriptionTier: propTier }) => {
   const {
     courses,
     selectedCourseForViva,
@@ -185,7 +191,10 @@ export const OralVivaView: React.FC = () => {
     setOralVivaSession,
     lookupClassExam,
     submitClassExamAttempt,
+    subscriptionTier: contextTier,
   } = useApp();
+
+  const activeTier = propTier ?? contextTier;
 
   const {
     selectedCourseId,
@@ -1595,6 +1604,20 @@ export const OralVivaView: React.FC = () => {
       ? 'active'
       : 'pending';
 
+  const latestAnswerForGrounding =
+    answerInput.trim() ||
+    (transcript.length > 0 ? transcript[transcript.length - 1].answer : '');
+
+  const lectureCorpus = useMemo(
+    () => [textContent, materialSummary, keyAnchors.join(' ')].filter(Boolean).join('\n'),
+    [textContent, materialSummary, keyAnchors]
+  );
+
+  const semanticGroundingPct = useMemo(() => {
+    if (!latestAnswerForGrounding) return null;
+    return computeSemanticGroundingScore(latestAnswerForGrounding, lectureCorpus);
+  }, [latestAnswerForGrounding, lectureCorpus]);
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -1740,84 +1763,127 @@ export const OralVivaView: React.FC = () => {
           </button>
 
           {isAgentTraceExpanded && (
-            <div className="mt-3 pt-3 border-t border-[var(--sq-border)] grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {[
-                {
-                  step: 1,
-                  name: 'Artifact Parser & Concept Extractor',
-                  status: traceStep1Status,
-                  detail:
-                    traceStep1Status === 'active'
-                      ? `Parsing ${materialName || 'submitted artifact'}...`
-                      : keyAnchors.length > 0
-                      ? `Anchored to ${materialName} (${keyAnchors.length} concepts)`
-                      : `Anchored to ${materialName}`,
-                },
-                {
-                  step: 2,
-                  name: 'Adversarial Examiner & Bluff Detector',
-                  status: traceStep2Status,
-                  detail:
-                    traceStep2Status === 'completed'
-                      ? `${transcript.length}/${totalQuestions} turns audited (${transcript.filter((t) => t.bluffDetected).length} bluff${transcript.filter((t) => t.bluffDetected).length === 1 ? '' : 's'})`
-                      : traceStep2Status === 'active'
-                      ? isLoading
-                        ? `Auditing Turn ${currentQuestionNumber} of ${totalQuestions}...`
-                        : `Probing Turn ${currentQuestionNumber} of ${totalQuestions}`
-                      : `Queued for ${totalQuestions}-turn defense`,
-                },
-                {
-                  step: 3,
-                  name: 'Grounded Remediation & Escalation Agent',
-                  status: traceStep3Status,
-                  detail:
-                    stage === 'scorecard' && scorecard
-                      ? isHumanEscalated
-                        ? 'Escalated for Instructor/TA Review'
-                        : 'Mastery Verified & Grounded'
-                      : traceStep3Status === 'active'
-                      ? 'Compiling Forensic Scorecard...'
-                      : 'Awaiting defense completion',
-                },
-              ].map((agent) => (
-                <div
-                  key={agent.step}
-                  className={`p-3 rounded-xl border text-xs transition-colors ${
-                    agent.status === 'completed'
-                      ? 'bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60'
-                      : agent.status === 'active'
-                      ? 'bg-[var(--sq-accent-soft)] border-[var(--sq-accent-border)]'
-                      : 'bg-[var(--sq-canvas)] border-[var(--sq-border)] opacity-75'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[var(--sq-text)]">
-                      {agent.step}. {agent.name}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider shrink-0 ${
-                        agent.status === 'completed'
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : agent.status === 'active'
-                          ? 'text-[var(--sq-accent-fg)]'
-                          : 'text-[var(--sq-text-muted)]'
-                      }`}
-                    >
-                      {agent.status === 'active' && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--sq-accent)] animate-pulse" />
-                      )}
-                      {agent.status === 'completed'
-                        ? 'Done'
+            <div className="mt-3 pt-3 border-t border-[var(--sq-border)] space-y-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {[
+                  {
+                    step: 1,
+                    name: 'Artifact Parser & Concept Extractor',
+                    status: traceStep1Status,
+                    detail:
+                      traceStep1Status === 'active'
+                        ? `Parsing ${materialName || 'submitted artifact'}...`
+                        : keyAnchors.length > 0
+                        ? `Anchored to ${materialName} (${keyAnchors.length} concepts)`
+                        : `Anchored to ${materialName}`,
+                  },
+                  {
+                    step: 2,
+                    name: 'Adversarial Examiner & Bluff Detector',
+                    status: traceStep2Status,
+                    detail:
+                      traceStep2Status === 'completed'
+                        ? `${transcript.length}/${totalQuestions} turns audited (${transcript.filter((t) => t.bluffDetected).length} bluff${transcript.filter((t) => t.bluffDetected).length === 1 ? '' : 's'})`
+                        : traceStep2Status === 'active'
+                        ? isLoading
+                          ? `Auditing Turn ${currentQuestionNumber} of ${totalQuestions}...`
+                          : `Probing Turn ${currentQuestionNumber} of ${totalQuestions}`
+                        : `Queued for ${totalQuestions}-turn defense`,
+                  },
+                  {
+                    step: 3,
+                    name: 'Grounded Remediation & Escalation Agent',
+                    status: traceStep3Status,
+                    detail:
+                      stage === 'scorecard' && scorecard
+                        ? isHumanEscalated
+                          ? 'Escalated for Instructor/TA Review'
+                          : 'Mastery Verified & Grounded'
+                        : traceStep3Status === 'active'
+                        ? 'Compiling Forensic Scorecard...'
+                        : 'Awaiting defense completion',
+                  },
+                ].map((agent) => (
+                  <div
+                    key={agent.step}
+                    className={`p-3 rounded-xl border text-xs transition-colors ${
+                      agent.status === 'completed'
+                        ? 'bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60'
                         : agent.status === 'active'
-                        ? 'Running...'
-                        : 'Queued'}
+                        ? 'bg-[var(--sq-accent-soft)] border-[var(--sq-accent-border)]'
+                        : 'bg-[var(--sq-canvas)] border-[var(--sq-border)] opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[var(--sq-text)]">
+                        {agent.step}. {agent.name}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                          agent.status === 'completed'
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : agent.status === 'active'
+                            ? 'text-[var(--sq-accent-fg)]'
+                            : 'text-[var(--sq-text-muted)]'
+                        }`}
+                      >
+                        {agent.status === 'active' && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--sq-accent)] animate-pulse" />
+                        )}
+                        {agent.status === 'completed'
+                          ? 'Done'
+                          : agent.status === 'active'
+                          ? 'Running...'
+                          : 'Queued'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[var(--sq-text-secondary)] mt-1">
+                      {agent.detail}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* TF-IDF Semantic Grounding Readout */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--sq-canvas)] border border-[var(--sq-border)] text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  {activeTier === 'pro' ? (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/45 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                      PRO
                     </span>
-                  </div>
-                  <div className="text-[11px] text-[var(--sq-text-secondary)] mt-1">
-                    {agent.detail}
-                  </div>
+                  ) : (
+                    <span
+                      title="Upgrade to StudyQuest PRO to unlock live TF-IDF Lecture Slide Grounding telemetry"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--sq-subtle)] border border-[var(--sq-border-strong)] text-[var(--sq-text-muted)] text-[10px] font-bold uppercase tracking-wider shrink-0 cursor-help"
+                    >
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>PRO</span>
+                    </span>
+                  )}
+                  <span className="font-semibold text-[var(--sq-text)]">
+                    TF-IDF Semantic Vectorizer:
+                  </span>
+                  {activeTier === 'pro' ? (
+                    <span className="font-mono font-bold tabular-nums text-[var(--sq-accent-fg)]">
+                      {semanticGroundingPct !== null
+                        ? `Lecture Slide Grounding: ${semanticGroundingPct}%`
+                        : 'Lecture Slide Grounding: Awaiting response'}
+                    </span>
+                  ) : (
+                    <span
+                      title="Upgrade to StudyQuest PRO to view live TF-IDF Lecture Slide Grounding %"
+                      className="text-[11px] text-[var(--sq-text-muted)] cursor-help"
+                    >
+                      Lecture Slide Grounding: Locked (PRO)
+                    </span>
+                  )}
                 </div>
-              ))}
+                {activeTier === 'pro' && semanticGroundingPct !== null && (
+                  <span className="text-[11px] text-[var(--sq-text-muted)]">
+                    Real-time cosine similarity vs. {materialName}
+                  </span>
+                )}
+              </div>
             </div>
           )}
         </div>

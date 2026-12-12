@@ -1,7 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ClassVivaAttempt, CourseMaterial, VivaQuestionCount } from '../types';
+import {
+  ClassVivaAttempt,
+  CourseMaterial,
+  EnrolledStudent,
+  SubscriptionTier,
+  VivaQuestionCount,
+} from '../types';
 import { SAMPLE_BST_MATERIAL_TEXT, SAMPLE_CLASS_EXAM_CODE } from '../data/classExamSamples';
+import {
+  BehavioralRiskResult,
+  classifyBehavioralCadenceRisk,
+} from '../utils/mlEngines';
 import {
   Radar,
   FilePlus2,
@@ -28,9 +38,16 @@ import {
   Eye,
   ShieldAlert,
   Loader2,
+  Download,
 } from 'lucide-react';
 
-export const TeacherPortalView: React.FC = () => {
+interface TeacherPortalViewProps {
+  subscriptionTier?: SubscriptionTier;
+}
+
+export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
+  subscriptionTier: propTier,
+}) => {
   const {
     activeTab,
     setActiveTab,
@@ -52,7 +69,10 @@ export const TeacherPortalView: React.FC = () => {
     addEnrolledStudent,
     importEnrolledStudentsCsv,
     toggleEnrolledStudentStatus,
+    subscriptionTier: contextTier,
   } = useApp();
+
+  const activeTier = propTier ?? contextTier;
 
   // Enrolled Student Roster Manager State
   const [rosterRollId, setRosterRollId] = useState('');
@@ -304,6 +324,180 @@ export const TeacherPortalView: React.FC = () => {
     return rows.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
   }, [classAttemptsByCode, classExams]);
 
+  const getAttemptBehavioralRisk = (att: ClassVivaAttempt): BehavioralRiskResult =>
+    classifyBehavioralCadenceRisk({
+      bluffCount: att.bluffCount || 0,
+      tabWarnings: att.escalated && att.trueComprehensionScore < 55 ? 2 : att.escalated ? 1 : 0,
+      pasteAttempts: att.surfaceMemorizationPct >= 55 ? 1 : 0,
+      avgLatencySec: att.surfaceMemorizationPct >= 45 ? 26 : att.bluffCount > 0 ? 16 : 7,
+      wpmVariance: att.bluffCount >= 2 ? 48 : att.bluffCount === 1 ? 28 : 14,
+    });
+
+  const getStudentBehavioralRisk = (st: EnrolledStudent): BehavioralRiskResult => {
+    const matchingAttempt = allScorecardEntries.find(
+      (a) =>
+        a.rollNumber.trim().toUpperCase() === st.rollId.trim().toUpperCase() ||
+        a.studentName.trim().toLowerCase() === st.fullName.trim().toLowerCase()
+    );
+    const securityHits = securityAuditLog.filter(
+      (ev) =>
+        ev.severity !== 'info' &&
+        (ev.actorName.toLowerCase().includes(st.fullName.toLowerCase()) ||
+          ev.detail.toUpperCase().includes(st.rollId.toUpperCase()))
+    ).length;
+
+    return classifyBehavioralCadenceRisk({
+      tabWarnings:
+        (st.status === 'Suspended' ? 2 : 0) +
+        Math.min(3, securityHits) +
+        (matchingAttempt?.escalated ? 1 : 0),
+      pasteAttempts: matchingAttempt && matchingAttempt.surfaceMemorizationPct >= 55 ? 1 : 0,
+      avgLatencySec: matchingAttempt
+        ? matchingAttempt.surfaceMemorizationPct >= 45
+          ? 26
+          : matchingAttempt.bluffCount > 0
+          ? 16
+          : 8
+        : st.status === 'Suspended'
+        ? 28
+        : 8,
+      wpmVariance: matchingAttempt
+        ? matchingAttempt.bluffCount >= 2
+          ? 48
+          : matchingAttempt.bluffCount === 1
+          ? 28
+          : 14
+        : st.status === 'Suspended'
+        ? 46
+        : 12,
+      bluffCount: matchingAttempt?.bluffCount ?? 0,
+    });
+  };
+
+  const renderBehavioralRiskBadge = (risk: BehavioralRiskResult) => {
+    if (activeTier !== 'pro') {
+      return (
+        <span
+          title="Upgrade to StudyQuest PRO to unlock Behavioral & Acoustic Cadence Risk scoring"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--sq-subtle)] border border-[var(--sq-border-strong)] text-[10px] font-bold text-[var(--sq-text-muted)] cursor-help whitespace-nowrap"
+        >
+          <Lock className="w-2.5 h-2.5 shrink-0" />
+          <span>PRO · Risk</span>
+        </span>
+      );
+    }
+
+    const toneClass =
+      risk.riskLevel === 'High'
+        ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300'
+        : risk.riskLevel === 'Medium'
+        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
+        : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300';
+
+    return (
+      <span
+        title={risk.summary}
+        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold tabular-nums whitespace-nowrap ${toneClass}`}
+      >
+        <span className="inline-flex items-center px-1 rounded bg-amber-500/20 border border-amber-500/45 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold uppercase tracking-wider">
+          PRO
+        </span>
+        <span>
+          {risk.riskLevel} · {risk.riskPct}%
+        </span>
+      </span>
+    );
+  };
+
+  const handleExportComplianceCsv = () => {
+    if (activeTier !== 'pro') {
+      notifyToast({
+        title: 'StudyQuest PRO Feature',
+        message:
+          'Switch to PRO (Judge Demo) in the top navbar to export combined IT Compliance CSV reports.',
+        type: 'info',
+      });
+      return;
+    }
+
+    const csvEscape = (val: unknown): string => {
+      const s = String(val ?? '');
+      if (/[",\n\r]/.test(s)) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    };
+
+    const lines: string[] = [
+      [
+        'Record_Section',
+        'ID_Or_Roll',
+        'Name_Or_Type',
+        'Email_Or_Severity',
+        'Courses_Or_Token',
+        'Status_Or_Actor',
+        'Behavioral_Risk',
+        'Details',
+        'Timestamp',
+      ]
+        .map(csvEscape)
+        .join(','),
+    ];
+
+    enrolledStudents.forEach((st) => {
+      const risk = getStudentBehavioralRisk(st);
+      lines.push(
+        [
+          'ENROLLED_ROSTER',
+          st.rollId,
+          st.fullName,
+          st.email,
+          st.enrolledCourses.join('; '),
+          st.status,
+          `${risk.riskLevel} (${risk.riskPct}%)`,
+          risk.summary,
+          st.createdAt,
+        ]
+          .map(csvEscape)
+          .join(',')
+      );
+    });
+
+    securityAuditLog.forEach((ev) => {
+      lines.push(
+        [
+          'SECURITY_AUDIT_LOG',
+          ev.id,
+          ev.type,
+          ev.severity.toUpperCase(),
+          ev.token || 'N/A',
+          ev.actorEmail ? `${ev.actorName} <${ev.actorEmail}>` : ev.actorName,
+          'N/A',
+          ev.detail,
+          ev.timestamp,
+        ]
+          .map(csvEscape)
+          .join(',')
+      );
+    });
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `StudyQuest-IT-Compliance-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    notifyToast({
+      title: 'IT Compliance CSV Exported',
+      message: `Downloaded ${enrolledStudents.length} roster record(s) and ${securityAuditLog.length} security audit event(s).`,
+      type: 'success',
+    });
+  };
+
   const filteredScorecards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allScorecardEntries.filter((row) => {
@@ -534,8 +728,23 @@ export const TeacherPortalView: React.FC = () => {
     e.target.value = '';
   };
 
+  const normMatCourse = matCourseCode.replace(/[\s-]+/g, '').toUpperCase();
+  const existingDecksForCourse = courseMaterials.filter(
+    (m) => m.courseCode.replace(/[\s-]+/g, '').toUpperCase() === normMatCourse
+  );
+  const isStandardDeckCapReached =
+    activeTier === 'standard' && existingDecksForCourse.length >= 1;
+
   const handlePublishMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isStandardDeckCapReached) {
+      notifyToast({
+        title: 'Standard Tier Limit (1 Deck / Course)',
+        message: `Upgrade to StudyQuest PRO (Judge Demo) to publish multiple lecture PDFs for ${matCourseCode}, or delete an existing deck first.`,
+        type: 'info',
+      });
+      return;
+    }
     if (isPublishingMat || !matTitle.trim() || (!matText.trim() && !matFileBase64)) return;
     setIsPublishingMat(true);
     try {
@@ -573,9 +782,24 @@ export const TeacherPortalView: React.FC = () => {
               <FolderOpen className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-[var(--sq-text)] font-display">
-                Course Materials &amp; Lecture Slides Vault
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl sm:text-2xl font-bold text-[var(--sq-text)] font-display">
+                  Course Materials &amp; Lecture Slides Vault
+                </h2>
+                {activeTier === 'pro' ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/45 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold uppercase tracking-wider">
+                    PRO · Multi-Lecture Syllabus Bank
+                  </span>
+                ) : (
+                  <span
+                    title="Standard tier caps each course at 1 active lecture deck. Upgrade to PRO for unlimited Multi-Lecture Syllabus Bank."
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--sq-subtle)] border border-[var(--sq-border-strong)] text-[var(--sq-text-muted)] text-[10px] font-bold uppercase tracking-wider cursor-help"
+                  >
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>PRO · Multi-Lecture Bank (1/Course Cap)</span>
+                  </span>
+                )}
+              </div>
               <p className="text-xs sm:text-sm text-[var(--sq-text-muted)] mt-1">
                 Publish lecture slides, PDF decks, diagrams, and annotated code notes by course code. Students view them read-only and defend them in Oral Viva.
               </p>
@@ -591,12 +815,31 @@ export const TeacherPortalView: React.FC = () => {
           onSubmit={(e) => void handlePublishMaterial(e)}
           className="bg-[var(--sq-surface)] border border-[var(--sq-border)] rounded-2xl p-6 shadow-xs space-y-4"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-[var(--sq-text)] font-display">
-              Publish New Lecture Slides / Notes
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-bold text-[var(--sq-text)] font-display">
+                Publish New Lecture Slides / Notes
+              </h3>
+              <span
+                title={
+                  activeTier === 'pro'
+                    ? 'Multi-Lecture Syllabus Bank enabled: upload multiple PDFs per course'
+                    : 'Standard tier caps each course at 1 active deck. Upgrade to StudyQuest PRO for multi-PDF syllabus banks.'
+                }
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider ${
+                  activeTier === 'pro'
+                    ? 'bg-amber-500/15 border border-amber-500/45 text-amber-700 dark:text-amber-300'
+                    : 'bg-[var(--sq-subtle)] border border-[var(--sq-border-strong)] text-[var(--sq-text-muted)] cursor-help'
+                }`}
+              >
+                {activeTier !== 'pro' && <Lock className="w-2.5 h-2.5" />}
+                <span>PRO</span>
+              </span>
+            </div>
             <span className="text-[11px] font-medium text-[var(--sq-text-muted)]">
-              Visible immediately in Student Portal → Courses &amp; Credits
+              {activeTier === 'pro'
+                ? `${existingDecksForCourse.length} deck(s) in ${matCourseCode} · Unlimited in PRO`
+                : `${existingDecksForCourse.length}/1 active deck in ${matCourseCode} (Standard Cap)`}
             </span>
           </div>
 
@@ -722,13 +965,27 @@ export const TeacherPortalView: React.FC = () => {
             />
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {isStandardDeckCapReached && (
+              <span
+                title="Upgrade to StudyQuest PRO to unlock multi-PDF syllabus banks per course"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 px-3 py-1.5 rounded-lg"
+              >
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>Standard tier limit reached (1 deck/{matCourseCode}). Switch to PRO for multi-PDF uploads.</span>
+              </span>
+            )}
             <button
               type="submit"
               disabled={isPublishingMat || !matTitle.trim() || (!matText.trim() && !matFileBase64)}
+              title={
+                isStandardDeckCapReached
+                  ? 'Upgrade to StudyQuest PRO to upload multiple lecture PDFs per course'
+                  : 'Publish lecture material to Student Course Vault'
+              }
               className="min-h-[42px] px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[var(--sq-accent)] hover:bg-[var(--sq-accent-hover)] disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-2"
             >
-              <Sparkles className="w-4 h-4" />
+              {isStandardDeckCapReached ? <Lock className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
               <span>{isPublishingMat ? 'Publishing...' : 'Publish to Course Vault'}</span>
             </button>
           </div>
@@ -1094,14 +1351,41 @@ export const TeacherPortalView: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowCsvModal(true)}
-            className="px-4 py-2 text-xs font-semibold rounded-xl bg-[var(--sq-accent)] hover:bg-[var(--sq-accent-hover)] text-white cursor-pointer flex items-center gap-1.5 shrink-0"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Import Registrar CSV</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportComplianceCsv}
+              title={
+                activeTier === 'pro'
+                  ? 'Download combined Enrolled Roster & Security Audit CSV'
+                  : 'Upgrade to StudyQuest PRO to export combined IT Compliance CSV reports'
+              }
+              className={`px-3.5 py-2 text-xs font-semibold rounded-xl border cursor-pointer flex items-center gap-1.5 shrink-0 transition-colors ${
+                activeTier === 'pro'
+                  ? 'bg-[var(--sq-surface)] border-[var(--sq-border-strong)] hover:border-amber-500/60 text-[var(--sq-text)]'
+                  : 'bg-[var(--sq-subtle)] border-[var(--sq-border)] text-[var(--sq-text-muted)]'
+              }`}
+            >
+              {activeTier === 'pro' ? (
+                <Download className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+              <span>Export Compliance CSV</span>
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/45 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold uppercase tracking-wider">
+                PRO
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCsvModal(true)}
+              className="px-4 py-2 text-xs font-semibold rounded-xl bg-[var(--sq-accent)] hover:bg-[var(--sq-accent-hover)] text-white cursor-pointer flex items-center gap-1.5 shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Import Registrar CSV</span>
+            </button>
+          </div>
         </div>
 
         {/* Add Single Student Form */}
@@ -1218,13 +1502,23 @@ export const TeacherPortalView: React.FC = () => {
                   <th className="py-3 px-4 font-semibold">Full Name</th>
                   <th className="py-3 px-4 font-semibold">Email</th>
                   <th className="py-3 px-4 font-semibold">Enrolled Courses</th>
+                  <th className="py-3 px-4 font-semibold">
+                    <span className="inline-flex items-center gap-1">
+                      <span>Behavioral Risk</span>
+                      <span className="px-1 rounded bg-amber-500/15 border border-amber-500/45 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold uppercase">
+                        PRO
+                      </span>
+                    </span>
+                  </th>
                   <th className="py-3 px-4 font-semibold">PIN</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
                   <th className="py-3 px-4 font-semibold text-right">Access Control</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--sq-border)]">
-                {enrolledStudents.map((st) => (
+                {enrolledStudents.map((st) => {
+                  const studentRisk = getStudentBehavioralRisk(st);
+                  return (
                   <tr key={st.rollId} className="hover:bg-[var(--sq-subtle)]/40">
                     <td className="py-3 px-4 font-mono font-bold text-[var(--sq-accent-fg)]">
                       {st.rollId}
@@ -1237,6 +1531,9 @@ export const TeacherPortalView: React.FC = () => {
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-[var(--sq-text-secondary)]">
                       {st.enrolledCourses.join(', ')}
+                    </td>
+                    <td className="py-3 px-4">
+                      {renderBehavioralRiskBadge(studentRisk)}
                     </td>
                     <td className="py-3 px-4 font-mono text-[var(--sq-text-muted)]">
                       {st.pin}
@@ -1266,7 +1563,8 @@ export const TeacherPortalView: React.FC = () => {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1665,12 +1963,22 @@ export const TeacherPortalView: React.FC = () => {
                   <th className="py-3 px-4 font-bold">Roll No.</th>
                   <th className="py-3 px-4 font-bold">True Comprehension %</th>
                   <th className="py-3 px-4 font-bold">Bluff Alerts</th>
+                  <th className="py-3 px-4 font-bold">
+                    <span className="inline-flex items-center gap-1">
+                      <span>Behavioral Risk</span>
+                      <span className="px-1 rounded bg-amber-500/15 border border-amber-500/45 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold uppercase">
+                        PRO
+                      </span>
+                    </span>
+                  </th>
                   <th className="py-3 px-4 font-bold">Escalation Status</th>
                   <th className="py-3 px-4 font-bold">Verification ID</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--sq-border)]">
-                {activeAttempts.map((att) => (
+                {activeAttempts.map((att) => {
+                  const attemptRisk = getAttemptBehavioralRisk(att);
+                  return (
                   <tr
                     key={att.attemptId}
                     className="hover:bg-[var(--sq-subtle)]/50 transition-colors"
@@ -1708,6 +2016,9 @@ export const TeacherPortalView: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
+                      {renderBehavioralRiskBadge(attemptRisk)}
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       {att.escalated ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-[11px] font-bold text-red-700 dark:text-red-300">
                           <UserCheck className="w-3.5 h-3.5" />
@@ -1731,7 +2042,8 @@ export const TeacherPortalView: React.FC = () => {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1740,7 +2052,7 @@ export const TeacherPortalView: React.FC = () => {
 
       {/* Faculty Security Audit Log */}
       <div className="bg-[var(--sq-surface)] border border-[var(--sq-border)] rounded-2xl shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-[var(--sq-border)] flex items-center justify-between gap-3">
+        <div className="p-5 border-b border-[var(--sq-border)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-slate-500/10 border border-slate-500/20 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
               <Lock className="w-4 h-4" />
@@ -1754,9 +2066,35 @@ export const TeacherPortalView: React.FC = () => {
               </p>
             </div>
           </div>
-          <span className="text-[11px] font-mono font-semibold text-[var(--sq-text-muted)]">
-            {securityAuditLog.length} event{securityAuditLog.length === 1 ? '' : 's'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[11px] font-mono font-semibold text-[var(--sq-text-muted)]">
+              {securityAuditLog.length} event{securityAuditLog.length === 1 ? '' : 's'}
+            </span>
+            <button
+              type="button"
+              onClick={handleExportComplianceCsv}
+              title={
+                activeTier === 'pro'
+                  ? 'Download combined Enrolled Roster & Security Audit CSV'
+                  : 'Upgrade to StudyQuest PRO to export combined IT Compliance CSV reports'
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                activeTier === 'pro'
+                  ? 'bg-[var(--sq-canvas)] border-[var(--sq-border-strong)] hover:border-amber-500/60 text-[var(--sq-text)]'
+                  : 'bg-[var(--sq-subtle)] border-[var(--sq-border)] text-[var(--sq-text-muted)]'
+              }`}
+            >
+              {activeTier === 'pro' ? (
+                <Download className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+              <span>Export Compliance CSV</span>
+              <span className="px-1 rounded bg-amber-500/15 border border-amber-500/45 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold uppercase">
+                PRO
+              </span>
+            </button>
+          </div>
         </div>
 
         {securityAuditLog.length === 0 ? (
@@ -1913,6 +2251,15 @@ export const TeacherPortalView: React.FC = () => {
                 ].map((s) => {
                   const isDone = itAgentStep > s.step || (itAgentStep === 3 && s.step === 3 && !isRunningITAgent);
                   const isActive = isRunningITAgent && itAgentStep === s.step;
+                  const targetStudentForStep1 =
+                    s.step === 1
+                      ? enrolledStudents.find(
+                          (st) => st.rollId.toUpperCase() === itTargetRollId.toUpperCase()
+                        )
+                      : undefined;
+                  const targetRiskForStep1 = targetStudentForStep1
+                    ? getStudentBehavioralRisk(targetStudentForStep1)
+                    : null;
                   return (
                     <div key={s.step} className="flex items-start gap-2.5 text-xs">
                       <div className="mt-0.5 shrink-0">
@@ -1924,8 +2271,11 @@ export const TeacherPortalView: React.FC = () => {
                           <div className="w-4 h-4 rounded-full border border-[var(--sq-border-strong)]" />
                         )}
                       </div>
-                      <div>
-                        <div className="font-semibold text-[var(--sq-text)]">{s.title}</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--sq-text)]">{s.title}</span>
+                          {s.step === 1 && targetRiskForStep1 && renderBehavioralRiskBadge(targetRiskForStep1)}
+                        </div>
                         <div className="text-[11px] text-[var(--sq-text-muted)]">{s.desc}</div>
                       </div>
                     </div>

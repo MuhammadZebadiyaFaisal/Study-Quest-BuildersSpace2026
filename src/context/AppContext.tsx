@@ -51,6 +51,7 @@ import {
   ITAuditSession,
   StudentITTransparencyEntry,
   EnrolledStudent,
+  SubscriptionTier,
 } from '../types';
 import {
   INITIAL_COURSES,
@@ -165,6 +166,8 @@ interface AppContextType {
   uiThemeStyle: UiThemeStyle;
   setUiThemeStyle: (style: UiThemeStyle) => void;
   toggleUiThemeStyle: () => void;
+  subscriptionTier: SubscriptionTier;
+  setSubscriptionTier: React.Dispatch<React.SetStateAction<SubscriptionTier>>;
 
   // Persistent Background Study Timer state
   timerMode: 'pomodoro' | 'stopwatch';
@@ -642,6 +645,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return 'ums';
     }
   });
+  const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>('pro');
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
   // Auth, Portal Role & Cloud Sync State
@@ -3601,6 +3605,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         uiThemeStyle,
         setUiThemeStyle,
         toggleUiThemeStyle,
+        subscriptionTier,
+        setSubscriptionTier,
         isDataSaverMode,
         toggleDataSaverMode,
         dismissToast,

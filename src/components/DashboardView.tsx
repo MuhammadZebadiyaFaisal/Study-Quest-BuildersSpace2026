@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { CourseMaterial } from '../types';
+import { CourseMaterial, SubscriptionTier } from '../types';
 import { calculateLevelInfo } from '../utils/gamification';
 import {
   formatMinutes,
   formatHours,
   assessWorkload,
 } from '../utils/calculator';
+import { predictCourseExamReadiness } from '../utils/mlEngines';
 import { buildWhatsAppDigestUrl } from '../utils/pakistaniContext';
 import {
   Sparkles,
@@ -27,9 +28,14 @@ import {
   Layers,
   X,
   FileText,
+  Lock,
 } from 'lucide-react';
 
-export const DashboardView: React.FC = () => {
+interface DashboardViewProps {
+  subscriptionTier?: SubscriptionTier;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({ subscriptionTier: propTier }) => {
   const {
     profile,
     authUser,
@@ -50,7 +56,10 @@ export const DashboardView: React.FC = () => {
     defendCourseMaterialInViva,
     studentITTransparencyLog,
     activeEnrolledStudent,
+    subscriptionTier: contextTier,
   } = useApp();
+
+  const activeTier = propTier ?? contextTier;
 
   const [avatarError, setAvatarError] = useState(false);
   const [previewMaterial, setPreviewMaterial] = useState<CourseMaterial | null>(null);
@@ -490,6 +499,12 @@ export const DashboardView: React.FC = () => {
                 ? Math.min(100, Math.round((studiedToday / course.targetDailyMinutes) * 100))
                 : 0;
               const isCourseTargetMet = studiedToday >= course.targetDailyMinutes;
+              const bktReadiness = predictCourseExamReadiness(
+                course.code,
+                completedScorecards,
+                sessions,
+                courses
+              );
 
               return (
                 <div
@@ -531,6 +546,36 @@ export const DashboardView: React.FC = () => {
                           style={{ width: `${courseProgress}%` }}
                         />
                       </div>
+                    </div>
+
+                    {/* Bayesian Exam Readiness (BKT) PRO Pill */}
+                    <div className="mt-3">
+                      {activeTier === 'pro' ? (
+                        <div
+                          title={`Bayesian Knowledge Tracing: P(Known)=${bktReadiness.pKnown} across ${bktReadiness.sessionsCount} defended viva(s) & logged study hours`}
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums ${
+                            bktReadiness.readinessPct >= 75
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                              : bktReadiness.readinessPct >= 50
+                              ? 'bg-[var(--sq-accent-soft)] border-[var(--sq-accent-border)] text-[var(--sq-accent-fg)]'
+                              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-300'
+                          }`}
+                        >
+                          <span className="inline-flex items-center px-1 rounded bg-amber-500/20 border border-amber-500/45 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold uppercase tracking-wider">
+                            PRO
+                          </span>
+                          <span>Predicted Exam Readiness: {bktReadiness.readinessPct}%</span>
+                        </div>
+                      ) : (
+                        <div
+                          title="Upgrade to StudyQuest PRO to unlock Bayesian Knowledge Tracing (BKT) Exam Readiness predictions"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--sq-subtle)] border border-[var(--sq-border)] text-[11px] font-semibold text-[var(--sq-text-muted)] cursor-help"
+                        >
+                          <Lock className="w-3 h-3 shrink-0" />
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider">PRO</span>
+                          <span>Predicted Exam Readiness</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 

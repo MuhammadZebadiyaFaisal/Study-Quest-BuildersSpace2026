@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { CourseMaterial, PriorityLevel } from '../types';
+import { CourseMaterial, PriorityLevel, SubscriptionTier } from '../types';
 import {
   formatMinutes,
   formatHours,
   calculateWeeklyHours,
 } from '../utils/calculator';
+import { predictCourseExamReadiness } from '../utils/mlEngines';
 import {
   BookOpen,
   Plus,
@@ -25,6 +26,7 @@ import {
   X,
   FileText,
   Mic,
+  Lock,
 } from 'lucide-react';
 
 const DIFFICULTY_LABELS: Record<number, string> = {
@@ -35,10 +37,15 @@ const DIFFICULTY_LABELS: Record<number, string> = {
   5: 'Extremely Rigorous / Lab',
 };
 
-export const CoursesView: React.FC = () => {
+interface CoursesViewProps {
+  subscriptionTier?: SubscriptionTier;
+}
+
+export const CoursesView: React.FC<CoursesViewProps> = ({ subscriptionTier: propTier }) => {
   const {
     courses,
     sessions,
+    completedScorecards,
     calculatorSettings,
     setIsCourseModalOpen,
     setEditingCourse,
@@ -50,7 +57,10 @@ export const CoursesView: React.FC = () => {
     setIsCalculatorModalOpen,
     courseMaterials,
     defendCourseMaterialInViva,
+    subscriptionTier: contextTier,
   } = useApp();
+
+  const activeTier = propTier ?? contextTier;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<'all' | PriorityLevel>('all');
@@ -241,6 +251,12 @@ export const CoursesView: React.FC = () => {
           {filteredCourses.map((course) => {
             const weeklyEst = calculateWeeklyHours(course, calculatorSettings);
             const totalLogged = courseTotalMinutes[course.id] || 0;
+            const bktReadiness = predictCourseExamReadiness(
+              course.code,
+              completedScorecards,
+              sessions,
+              courses
+            );
 
             return (
               <div
@@ -331,6 +347,36 @@ export const CoursesView: React.FC = () => {
                         {weeklyEst} hrs/wk
                       </div>
                     </div>
+                  </div>
+
+                  {/* Bayesian Exam Readiness (BKT) PRO Pill */}
+                  <div className="mt-3">
+                    {activeTier === 'pro' ? (
+                      <div
+                        title={`Bayesian Knowledge Tracing: P(Known)=${bktReadiness.pKnown} across ${bktReadiness.sessionsCount} defended viva(s) & logged study hours`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold tabular-nums ${
+                          bktReadiness.readinessPct >= 75
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                            : bktReadiness.readinessPct >= 50
+                            ? 'bg-[var(--sq-accent-soft)] border-[var(--sq-accent-border)] text-[var(--sq-accent-fg)]'
+                            : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-300'
+                        }`}
+                      >
+                        <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-500/45 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold uppercase tracking-wider">
+                          PRO
+                        </span>
+                        <span>Predicted Exam Readiness: {bktReadiness.readinessPct}%</span>
+                      </div>
+                    ) : (
+                      <div
+                        title="Upgrade to StudyQuest PRO to unlock Bayesian Knowledge Tracing (BKT) Exam Readiness predictions"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--sq-subtle)] border border-[var(--sq-border)] text-[11px] font-semibold text-[var(--sq-text-muted)] cursor-help"
+                      >
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider">PRO</span>
+                        <span>Predicted Exam Readiness</span>
+                      </div>
+                    )}
                   </div>
 
                   {course.notes && (
