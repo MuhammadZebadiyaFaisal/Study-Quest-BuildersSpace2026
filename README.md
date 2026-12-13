@@ -11,8 +11,9 @@
 | :--- | :--- | :--- |
 | **Live Web Application** | `[PASTE_YOUR_AI_STUDIO_RUN_APP_URL_HERE]` | Hosted on Google Cloud Run via Google AI Studio |
 | **Google Stitch UI Canvas** | `[PASTE_YOUR_GOOGLE_STITCH_SHARE_URL_HERE]` | Interactive design system & Faculty Integrity Radar |
-| **3-Minute Demo Walkthrough** | `[PASTE_YOUR_YOUTUBE_OR_DRIVE_VIDEO_URL_HERE]` | End-to-end 2-portal live demo & architecture tour |
+| **4-Minute Demo Walkthrough** | `[PASTE_YOUR_YOUTUBE_OR_DRIVE_VIDEO_URL_HERE]` | End-to-end 2-portal live demo & architecture tour |
 | **Stitch UI Export Package** | [`./stitch-ui/`](./stitch-ui/) | Exported HTML/CSS & visual assets committed to repo |
+| **Build & Workflow Proofs** | [`./docs/`](./docs/) | Google AI Studio & Antigravity prototyping screenshots |
 | **GitHub Repository** | `https://github.com/MuhammadZebadiyaFaisal/Study-Quest-BuildersSpace2026` | Full source code, ML engines & Firestore config |
 
 ---
@@ -21,14 +22,14 @@
 
 StudyQuest boots with **`PRO (Judge Demo)`** enabled in the top navigation bar so evaluators can immediately test all institutional analytics and ML pipelines, or toggle to **`Standard`** in one click to inspect free-tier SaaS gating.
 
-* **Faculty / TA Portal (Class Integrity Radar, Roster & IT Audit):**
-  * **Access PIN:** `2026`
-  * **Active Demo Viva Code:** `SQ-8492` (`CS-301`)
-* **Student Portal (Oral Viva Defense & Readiness Telemetry):**
-  * **Student ID:** `STU-2026`
-  * **Access PIN:** `1234`
-* **Institutional SaaS Tier Toggle:**
-  * Located in the top navigation bar (`Standard | 👑 PRO`) inside either authenticated portal.
+- **Faculty / TA Portal (Class Integrity Radar, Roster & IT Audit):**
+  - **Access PIN:** `2026`
+  - **Active Demo Viva Code:** `SQ-8492` (`CS-301`)
+- **Student Portal (Oral Viva Defense & Readiness Telemetry):**
+  - **Student ID:** `STU-2026`
+  - **Access PIN:** `1234`
+- **Institutional SaaS Tier Toggle:**
+  - Located in the top navigation bar (`Standard | 👑 PRO`) inside either authenticated portal.
 
 ---
 
@@ -47,37 +48,65 @@ Traditional online quizzes and take-home assessments break down when students ca
 
 StudyQuest was architected and shipped across Google's end-to-end AI developer stack:
 
-```text
-┌──────────────────────┐     ┌──────────────────────────┐     ┌─────────────────────────┐
-│    Google Stitch     │────▶│    Google Antigravity    │────▶│    Google AI Studio     │
-│  Academic SaaS UI &  │     │ Zero-Trust RBAC, Roster, │     │ Gemini Multimodal Viva, │
-│ Integrity Radar Spec │     │ IT Loop & TS ML Engines  │     │ Firestore & Cloud Run   │
-└──────────────────────┘     └──────────────────────────┘     └─────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph Design_Build["1. Design & Agentic Engineering Pipeline"]
+        STITCH["Google Stitch<br/>UI/UX Spec & Academic/Warm Themes"]
+        AG["Google Antigravity IDE<br/>Zero-Trust RBAC, Roster & ML Engines"]
+        AISTUDIO["Google AI Studio<br/>Multimodal Prototyping & Cloud Deployment"]
+        STITCH --> AG --> AISTUDIO
+    end
+
+    subgraph Client_App["2. React 19 + TypeScript Client (Browser)"]
+        LANDING["Zero-Trust Cover & Interactive Sandbox"]
+        FACULTY["Faculty / TA Portal<br/>Integrity Radar, Roster & IT Loop"]
+        STUDENT["Student Portal<br/>Focus Timer, Quests & Oral Viva"]
+        ML["Client-Side ML Engines (src/utils/mlEngines.ts)<br/>TF-IDF Cosine Grounding • Behavioral Risk • Bayesian Readiness"]
+        LANDING --> FACULTY
+        LANDING --> STUDENT
+        FACULTY <--> ML
+        STUDENT <--> ML
+    end
+
+    subgraph Google_Cloud["3. Google AI, Persistence & Workspace Layer"]
+        GEMINI["Gemini Multimodal API<br/>PDF Grounding & Adversarial Examiner"]
+        FIRESTORE["Firebase Auth & Cloud Firestore<br/>enrolled_students, Vivas & Audit Logs"]
+        WORKSPACE["Google Workspace & Sharing<br/>Calendar Revision • Docs Export • WhatsApp"]
+        CLOUDRUN["Google Cloud Run<br/>Serverless Production Hosting (*.run.app)"]
+    end
+
+    AISTUDIO --> Client_App
+    STUDENT <--> GEMINI
+    FACULTY <--> FIRESTORE
+    STUDENT <--> FIRESTORE
+    STUDENT --> WORKSPACE
+    Client_App --> CLOUDRUN
 ```
 
-* **Frontend & UI System:** React 19, TypeScript, Vite, Tailwind CSS, dual live themes (**UMS Academic** & **Warm Studio**), and PWA support.
-* **AI & Multimodal Grounding:** Google Gemini API for adversarial viva questioning, PDF syllabus synthesis, and structured competency scorecards.
-* **Backend & Cloud Persistence:** Firebase Authentication and Cloud Firestore (`enrolled_students`, active viva sessions, lecture vaults, and security audit logs).
-* **Client-Side ML Engines (`src/utils/mlEngines.ts`):** Zero-latency TypeScript statistical and NLP scoring engines running directly in the browser.
+- **Frontend & UI System:** React 19, TypeScript, Vite, Tailwind CSS, dual live themes (**UMS Academic** & **Warm Studio**) with **Light / Dark** modes, and PWA support.
+- **AI & Multimodal Grounding:** Google Gemini API for adversarial viva questioning, PDF syllabus synthesis, and structured competency scorecards.
+- **Backend & Cloud Persistence:** Firebase Authentication and Cloud Firestore (`enrolled_students`, active viva sessions, lecture vaults, and security audit logs) hosted on **Google Cloud Run**.
+- **Workspace Integrations:** Direct **Google Calendar** weak-topic revision scheduling, **Google Docs** forensic scorecard export, public certificate verification links, and **WhatsApp** sharing.
+- **Client-Side ML Engines (`src/utils/mlEngines.ts`):** Zero-latency TypeScript statistical and NLP scoring engines running directly in the browser.
 
 ---
 
 ## 🛡️ Enterprise Security, Governance & ML Capabilities
 
 ### 1. Zero-Trust Role-Based Access Control (RBAC)
-* **Isolated Portal Entry:** Separate authentication gates for **Student** and **Faculty / TA** workflows—preventing horizontal privilege escalation.
-* **Brute-Force Rate Limiter:** Automatic lockout protection after 3 consecutive failed PIN attempts, logged to the institutional security audit trail.
-* **Mandatory Session Hygiene:** Clicking **`Return to Cover`** executes an immediate state and credential wipe back to the landing surface.
+- **Isolated Portal Entry:** Separate authentication gates for **Student** and **Faculty / TA** workflows—preventing horizontal privilege escalation.
+- **Brute-Force Rate Limiter:** Automatic lockout protection after 3 consecutive failed PIN attempts, logged to the institutional security audit trail.
+- **Mandatory Session Hygiene:** Clicking **`Return to Cover`** executes an immediate state and credential wipe back to the landing surface.
 
 ### 2. Registrar Governance & Agentic IT Approval Loop
-* **Registrar Roster Control:** Only students registered in the Firestore `enrolled_students` whitelist can join official course assessments.
-* **3-Step Autonomous IT Governance Check:** When faculty click **Inspect Student Portal (Request IT Approval)**, an automated governance loop verifies instructor credentials, audits behavioral risk flags, and issues a scoped read-only telemetry token.
-* **Compliance CSV Export (`PRO`):** One-click export merging the Enrolled Student Roster with Security Audit Logs for institutional accreditation reviews.
+- **Registrar Roster Control:** Only students registered in the Firestore `enrolled_students` whitelist can join official course assessments.
+- **3-Step Autonomous IT Governance Check:** When faculty click **Inspect Student Portal (Request IT Approval)**, an automated governance loop verifies instructor credentials, audits behavioral risk flags, and issues a scoped read-only telemetry token.
+- **Compliance CSV Export (`PRO`):** One-click export merging the Enrolled Student Roster with Security Audit Logs for institutional accreditation reviews.
 
 ### 3. Client-Side Machine Learning Engines (`src/utils/mlEngines.ts`)
-* **TF-IDF & Cosine Semantic Grounding (`computeSemanticGroundingScore`):** Vectorizes student viva responses against uploaded lecture PDF text in real time to display a `Lecture Slide Grounding: XX%` metric inside the **Agent Execution Trace**.
-* **Behavioral Cadence & Risk Scorer:** Analyzes response structure, hedging patterns, and cadence anomalies to classify submissions (`Low`, `Medium`, or `High` risk) across the **Class Integrity Radar** and **Enrolled Roster**.
-* **Bayesian Exam Readiness Predictor:** Aggregates historical viva mastery and course engagement signals to display a `Predicted Exam Readiness: XX%` badge on student course cards.
+- **TF-IDF & Cosine Semantic Grounding (`computeSemanticGroundingScore`):** Vectorizes student viva responses against uploaded lecture PDF text in real time to display a `Lecture Slide Grounding: XX%` metric inside the **Agent Execution Trace**.
+- **Behavioral Cadence & Risk Scorer:** Analyzes response structure, hedging patterns, and cadence anomalies to classify submissions (`Low`, `Medium`, or `High` risk) across the **Class Integrity Radar** and **Enrolled Roster**.
+- **Bayesian Exam Readiness Predictor:** Aggregates historical viva mastery and course engagement signals to display a `Predicted Exam Readiness: XX%` badge on student course cards.
 
 ---
 
@@ -96,6 +125,7 @@ Study-Quest-BuildersSpace2026/
 │   ├── types.ts                     # Shared TypeScript interfaces for vivas, logs & tiers
 │   └── App.tsx                      # Zero-Trust routing, RBAC gates & global SaaS tier state
 ├── stitch-ui/                       # Exported Google Stitch UI design system & assets
+├── docs/                            # Google AI Studio & Antigravity build workflow proofs
 ├── firebase-applet-config.json      # Firebase & Firestore project configuration
 ├── package.json
 └── README.md
